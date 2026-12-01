@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CineF</title>
+<link rel="icon" href="CineF.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand" id="brand">CineF</div>
+  <nav>
+    <button class="tab active" data-view="home" data-i18n="home"></button>
+    <button class="tab" data-view="all" data-i18n="all"></button>
+  </nav>
+  <div class="tools">
+    <input id="search" type="search" autocomplete="off">
+    <button id="lang" class="ghost">FR</button>
+  </div>
+</header>
+
+<div id="demo" class="demo hidden" data-i18n="demo"></div>
+
+<main>
+  <section id="view-home">
+    <div class="hero" id="hero"></div>
+    <div id="rows"></div>
+  </section>
+
+  <section id="view-all" class="hidden">
+    <div class="chips" id="chips"></div>
+    <div class="grid" id="grid"></div>
+  </section>
+</main>
+
+<!-- Fiche série -->
+<div class="modal hidden" id="series">
+  <div class="sheet">
+    <button class="close" data-close>✕</button>
+    <div class="sheet-head" id="sheet-head"></div>
+    <div class="episodes" id="episodes"></div>
+  </div>
+</div>
+
+<!-- Lecteur -->
+<div class="player hidden" id="player">
+  <div class="player-bar">
+    <button class="ghost" id="prev">‹</button>
+    <div class="player-title" id="player-title"></div>
+    <button class="ghost" id="next">›</button>
+    <a class="ghost" id="ext" target="_blank" rel="noopener">↗</a>
+    <button class="ghost" id="player-close">✕</button>
+  </div>
+  <div class="frame"><iframe id="frame" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe></div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

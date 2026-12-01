@@ -1,0 +1,26 @@
+{
+  "site_name": "CineF",
+
+  "youtube": [
+    { "url": "https://www.youtube.com/channel/UCVsKm3cA7NUB7eNY4N0i2Bg", "category": "atv عربي" }
+  ],
+
+  "dailymotion_users": [],
+
+  "playlists": [],
+
+  "filters": {
+    "title_must_contain": [],
+    "title_exclude": ["مقاطع", "اعلان", "إعلان", "trailer", "shorts", "كواليس"],
+    "min_episodes": 3
+  },
+
+  "category_rules": {
+    "تاريخي":  ["عثمان", "قيامة", "السلطان", "المؤسس", "ألب أرسلان", "الب ارسلان", "بربروس", "القرن العظيم"],
+    "رومانسي": ["حب", "العشق", "قلب", "عشق"],
+    "عائلي":   ["عائلة", "العائلة", "ابنتي", "أبي", "الأخوة", "إخوتي"],
+    "تشويق":   ["انتقام", "سر", "الحفرة", "جريمة", "الخيانة"]
+  },
+
+  "overrides": {}
+}
