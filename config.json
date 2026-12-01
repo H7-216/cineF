@@ -11,7 +11,7 @@
 
   "filters": {
     "title_must_contain": [],
-    "title_exclude": ["مقاطع", "اعلان", "إعلان", "trailer", "shorts", "كواليس"],
+    "title_exclude": ["مشاهد", "مقاطع", "اعلان", "إعلان", "trailer", "shorts", "كواليس"],
     "min_episodes": 3
   },
 
