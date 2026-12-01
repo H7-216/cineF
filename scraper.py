@@ -4,6 +4,7 @@ sans clé API, et écrit data/catalog.json.
 
   YouTube     : yt-dlp en mode "flat" (lit seulement les listes, ne télécharge rien)
   Dailymotion : API publique https://api.dailymotion.com (pas de clé nécessaire)
+  Découverte  : recherche YouTube, ne garde que les chaînes vérifiées (badge officiel)
 
 Usage : python scraper.py
 """
@@ -32,7 +33,10 @@ DM_API = "https://api.dailymotion.com"
 HIDDEN_TITLES = {"[Private video]", "[Deleted video]", "[Vidéo privée]", "[Vidéo supprimée]"}
 
 AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
-EP_RE = re.compile(r"(?:الحلقة|الحلقه|حلقة|episode|épisode|ep\.?|bölüm|bolum)\s*[:#-]?\s*(\d+)", re.I)
+# "الحلقة 5", "الحلقات الطويلة 7", "الحلقة الطويلة 3", "الجزء 2", "Bölüm 12", "Episode 4"
+EP_RE = re.compile(
+    r"(?:حلق(?:ة|ه|ات)|الجزء|جزء|episode|épisode|\bep\.?|bölüm|bolum)\s*[:#-]?\s*"
+    r"(?:(?:ال)?(?:طويل|قصير)(?:ة|ه)?\s*)?(?:رقم\s*)?(\d{1,4})", re.I)
 
 
 def log(*a):
@@ -60,10 +64,13 @@ def yt_playlist(url, ydl):
     info = ydl.extract_info(url, download=False)
     if not info:
         return None
-    eps = []
+    eps, seen_ids = [], set()
     for e in info.get("entries") or []:
-        if not e or not e.get("id") or (e.get("title") or "") in HIDDEN_TITLES:
+        if not e or not e.get("id") or e["id"] in seen_ids:
             continue
+        if not (e.get("title") or "").strip() or e.get("title") in HIDDEN_TITLES:
+            continue
+        seen_ids.add(e["id"])
         eps.append({
             "id": e["id"],
             "title": e.get("title") or "",
@@ -78,6 +85,34 @@ def yt_playlist(url, ydl):
         "url": info.get("webpage_url") or url,
         "episodes": eps,
     }
+
+
+def yt_discover_channels(cfg, ydl):
+    """Cherche sur YouTube des vidéos de séries doublées et garde uniquement
+    les chaînes VÉRIFIÉES (badge officiel) qui ne sont pas déjà dans la config."""
+    d = cfg.get("discover") or {}
+    if not d.get("enabled"):
+        return []
+    known = {c["url"].rstrip("/").split("/")[-1] for c in cfg.get("youtube", [])}
+    blocked = set(d.get("blocked_channels", []))
+    found = {}
+    for q in d.get("queries", []):
+        log(f"[Découverte] recherche « {q} »")
+        info = ydl.extract_info(f"ytsearch{d.get('results_per_query', 40)}:{q}", download=False) or {}
+        for e in info.get("entries") or []:
+            if not e:
+                continue
+            cid = e.get("channel_id")
+            if not cid or cid in known or cid in blocked or cid in found:
+                continue
+            if d.get("verified_only", True) and not e.get("channel_is_verified"):
+                continue
+            found[cid] = e.get("channel") or cid
+    for cid, name in found.items():
+        log(f"  + chaîne officielle trouvée : {name}")
+    must = d.get("playlist_must_contain", ["مسلسل", "مدبلج", "فيلم"])
+    return [{"url": f"https://www.youtube.com/channel/{cid}", "category": name, "title_must_contain": must}
+            for cid, name in list(found.items())[: d.get("max_channels", 10)]]
 
 
 # ---------------------------------------------------------------- Dailymotion
@@ -173,32 +208,44 @@ def run():
         except Exception:
             pass
 
-    jobs = []  # (type, argument, catégorie de base)
+    jobs = []  # (type, argument, catégorie de base, mots obligatoires)
     with YoutubeDL(YDL_OPTS) as ydl:
-        for src in cfg.get("youtube", []):
+        try:
+            discovered = yt_discover_channels(cfg, ydl)
+        except Exception as e:
+            log("  découverte impossible :", e)
+            discovered = []
+        for src in cfg.get("youtube", []) + discovered:
             log(f"[YouTube] chaîne {src['url']}")
             for u in yt_playlist_urls_of_channel(src["url"], ydl):
-                jobs.append(("yt", u, src.get("category")))
+                jobs.append(("yt", u, src.get("category"), src.get("title_must_contain")))
         for user in cfg.get("dailymotion_users", []):
             name = user["user"] if isinstance(user, dict) else user
             cat = user.get("category") if isinstance(user, dict) else None
             log(f"[Dailymotion] compte {name}")
             try:
                 for pid in dm_playlist_ids_of_user(name):
-                    jobs.append(("dm", pid, cat))
+                    jobs.append(("dm", pid, cat, None))
             except Exception as e:
                 log("  erreur:", e)
         for p in cfg.get("playlists", []):
             u = p["url"] if isinstance(p, dict) else p
             cat = p.get("category") if isinstance(p, dict) else None
             if "dailymotion" in u:
-                jobs.append(("dm", u.rstrip("/").split("/")[-1], cat))
+                jobs.append(("dm", u.rstrip("/").split("/")[-1], cat, None))
             else:
-                jobs.append(("yt", u, cat))
+                jobs.append(("yt", u, cat, None))
 
+        seen_pl, uniq = set(), []
+        for j in jobs:
+            if j[1] not in seen_pl:
+                seen_pl.add(j[1])
+                uniq.append(j)
+        jobs = uniq
         log(f"{len(jobs)} playlists à lire")
+        ep_ex = [w.lower() for w in flt.get("episode_exclude", [])]
         series = []
-        for i, (kind, arg, cat) in enumerate(jobs, 1):
+        for i, (kind, arg, cat, must) in enumerate(jobs, 1):
             try:
                 s = yt_playlist(arg, ydl) if kind == "yt" else dm_playlist(arg)
             except Exception as e:
@@ -207,8 +254,11 @@ def run():
             if not s:
                 continue
             s["title"] = clean_title(s["title"])
-            if not keep(s, flt):
+            if not keep(s, flt) or (must and not any(w in s["title"] for w in must)):
                 log(f"  [{i}/{len(jobs)}] ignorée : {s['title']}")
+                continue
+            s["episodes"] = [e for e in s["episodes"] if not any(w in e["title"].lower() for w in ep_ex)]
+            if len(s["episodes"]) < flt.get("min_episodes", 1):
                 continue
             sort_episodes(s["episodes"])
             s["poster"] = s["episodes"][0]["thumb"]

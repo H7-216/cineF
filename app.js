@@ -21,7 +21,8 @@ const store = {
 let lang = store.get("lang", "ar");
 let DATA = { series: [], categories: [] };
 let activeCat = null;
-let current = null; // { s, index }
+let current = null;   // { s, index }
+let openId = null;    // série affichée dans la fiche
 const $ = s => document.querySelector(s);
 const t = k => I18N[lang][k] || k;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
@@ -120,6 +121,7 @@ function showView(v){
 // ---------- Fiche série ----------
 function openSeries(id){
   const s = byId(id); if (!s) return;
+  openId = id;
   const sn = new Set(seen()[s.id] || []);
   const h = history()[s.id];
   const resume = h ? h.index : 0;
@@ -129,17 +131,17 @@ function openSeries(id){
     <div class="sub">${s.episodes.length} ${t("eps")} · ${esc(s.channel || "")} · ${s.source === "dailymotion" ? "Dailymotion" : "YouTube"}</div>
     <div class="cats">${(s.categories||[]).map(c => `<span>${esc(c)}</span>`).join("")}</div>
     ${s.description ? `<p style="margin-bottom:14px;color:#cfcfd8">${esc(s.description)}</p>` : ""}
-    <button class="btn play" data-play="${esc(s.id)}" data-index="${resume}">${t("watch")}${h ? ` · ${t("ep")} ${resume+1}` : ""}</button>
+    <button class="btn play" data-play="${esc(s.id)}" data-index="${resume}">${t("watch")}${h && s.episodes[resume]?.num != null ? ` · ${t("ep")} ${s.episodes[resume].num}` : ""}</button>
   </div>`;
   $("#episodes").innerHTML = s.episodes.map((e, i) => `
     <div class="ep ${sn.has(e.id) ? "seen" : ""}" data-play="${esc(s.id)}" data-index="${i}">
       <div class="poster-wrap">${posterHTML(e.thumb, e.title)}</div>
-      <div class="meta"><div class="n">${t("ep")} ${e.num ?? i+1}</div>${esc(e.title)}</div>
+      <div class="meta">${e.num != null ? `<div class="n">${t("ep")} ${e.num}</div>` : ""}${esc(e.title)}</div>
     </div>`).join("");
   $("#series").classList.remove("hidden");
   document.body.style.overflow = "hidden";
 }
-function closeSeries(){ $("#series").classList.add("hidden"); document.body.style.overflow = "" }
+function closeSeries(){ openId = null; $("#series").classList.add("hidden"); document.body.style.overflow = "" }
 
 // ---------- Lecteur ----------
 function play(id, index){
@@ -151,7 +153,7 @@ function play(id, index){
   $("#frame").src = embedURL(s, ep);
   $("#ext").href = watchURL(s, ep);
   $("#ext").title = t("open");
-  $("#player-title").textContent = `${s.title} — ${t("ep")} ${ep.num ?? index+1}`;
+  $("#player-title").textContent = ep.num != null ? `${s.title} — ${t("ep")} ${ep.num}` : ep.title;
   $("#prev").disabled = index === 0;
   $("#next").disabled = index === s.episodes.length - 1;
   $("#player").classList.remove("hidden");
@@ -164,7 +166,7 @@ function closePlayer(){
   current = null;
   renderRows();
   if ($("#series").classList.contains("hidden")) document.body.style.overflow = "";
-  else openSeries($("#series").dataset.id);
+  else openSeries(openId);
 }
 const step = d => current && play(current.s.id, current.index + d);
 
@@ -181,13 +183,13 @@ function applyLang(){
 
 // ---------- Événements ----------
 document.addEventListener("click", e => {
+  if (e.target.closest("[data-close]") || e.target.id === "series") return closeSeries();
   const p = e.target.closest("[data-play]");
   if (p){ e.stopPropagation(); return play(p.dataset.play, p.dataset.index) }
   const c = e.target.closest("[data-id]");
-  if (c){ $("#series").dataset.id = c.dataset.id; return openSeries(c.dataset.id) }
+  if (c) return openSeries(c.dataset.id);
   const chip = e.target.closest("[data-cat]");
   if (chip){ activeCat = chip.dataset.cat || null; return renderAll() }
-  if (e.target.closest("[data-close]") || e.target.id === "series") return closeSeries();
   const tab = e.target.closest(".tab"); if (tab) return showView(tab.dataset.view);
 });
 $("#brand").onclick = () => showView("home");
