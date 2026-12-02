@@ -6,13 +6,17 @@
   "discover": {
     "enabled": true,
     "verified_only": true,
+    "dailymotion": true,
     "queries": [
+      "مسلسل تركي مدبلج",
       "مسلسل تركي مدبلج الحلقة 1",
       "مسلسلات تركية مدبلجة",
-      "مسلسل تركي مدبلج بالعربية الحلقة الأولى"
+      "مسلسل تركي مدبلج بالعربية الحلقة الأولى",
+      "mosalsal turki modablaj",
+      "Turkish series Arabic dubbed"
     ],
     "results_per_query": 40,
-    "max_channels": 10,
+    "max_channels": 15,
     "playlist_must_contain": ["مسلسل", "مدبلج", "فيلم"],
     "blocked_channels": []
   },

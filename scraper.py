@@ -4,7 +4,7 @@ sans clé API, et écrit data/catalog.json.
 
   YouTube     : yt-dlp en mode "flat" (lit seulement les listes, ne télécharge rien)
   Dailymotion : API publique https://api.dailymotion.com (pas de clé nécessaire)
-  Découverte  : recherche YouTube, ne garde que les chaînes vérifiées (badge officiel)
+  Découverte  : recherche YouTube + Dailymotion chaque nuit, ne garde que les comptes vérifiés
 
 Usage : python scraper.py
 """
@@ -136,6 +136,37 @@ def dm_playlist_ids_of_user(user):
     return [p["id"] for p in dm_paged(f"/user/{user}/playlists", fields="id")]
 
 
+def dm_discover_users(cfg):
+    """Même principe que YouTube : recherche sur Dailymotion et ne garde que
+    les comptes VÉRIFIÉS (partenaires officiels)."""
+    d = cfg.get("discover") or {}
+    if not d.get("enabled") or not d.get("dailymotion", True):
+        return []
+    known = {(u["user"] if isinstance(u, dict) else u) for u in cfg.get("dailymotion_users", [])}
+    blocked = set(d.get("blocked_channels", []))
+    found = {}
+    for q in d.get("queries", []):
+        log(f"[Découverte Dailymotion] « {q} »")
+        try:
+            data = dm_get("/videos", search=q, limit=100,
+                          fields="owner.id,owner.username,owner.screenname,owner.verified")
+        except Exception as e:
+            log("  recherche impossible :", e)
+            continue
+        for v in data.get("list", []):
+            uid = v.get("owner.username") or v.get("owner.id")
+            if not uid or uid in known or uid in blocked or uid in found:
+                continue
+            if d.get("verified_only", True) and not v.get("owner.verified"):
+                continue
+            found[uid] = v.get("owner.screenname") or uid
+    for uid, name in found.items():
+        log(f"  + compte officiel trouvé : {name}")
+    must = d.get("playlist_must_contain", ["مسلسل", "مدبلج", "فيلم"])
+    return [{"user": uid, "category": name, "title_must_contain": must}
+            for uid, name in list(found.items())[: d.get("max_channels", 10)]]
+
+
 def dm_playlist(pid):
     meta = dm_get(f"/playlist/{pid}", fields="id,name,owner.screenname")
     eps = [{
@@ -219,13 +250,19 @@ def run():
             log(f"[YouTube] chaîne {src['url']}")
             for u in yt_playlist_urls_of_channel(src["url"], ydl):
                 jobs.append(("yt", u, src.get("category"), src.get("title_must_contain")))
-        for user in cfg.get("dailymotion_users", []):
+        try:
+            dm_found = dm_discover_users(cfg)
+        except Exception as e:
+            log("  découverte Dailymotion impossible :", e)
+            dm_found = []
+        for user in cfg.get("dailymotion_users", []) + dm_found:
             name = user["user"] if isinstance(user, dict) else user
             cat = user.get("category") if isinstance(user, dict) else None
+            must = user.get("title_must_contain") if isinstance(user, dict) else None
             log(f"[Dailymotion] compte {name}")
             try:
                 for pid in dm_playlist_ids_of_user(name):
-                    jobs.append(("dm", pid, cat, None))
+                    jobs.append(("dm", pid, cat, must))
             except Exception as e:
                 log("  erreur:", e)
         for p in cfg.get("playlists", []):
